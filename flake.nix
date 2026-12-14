@@ -24,6 +24,7 @@
         {
           packages = with pkgs;
             [
+              pkg-config
               clang-tools
               cmake
               codespell
@@ -42,6 +43,7 @@
               xorg.libXi
               xorg.libXinerama
               glew
+              libGL
               cglm
               valgrind
               glib
