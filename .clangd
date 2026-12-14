@@ -1,0 +1,14 @@
+CompileFlags:
+    Add:
+        - "-I/home/crative/proj/ps2-space-game/lib"
+        - "-I/home/crative/proj/ps2-space-game/lib/csl"
+        - "-I/home/crative/proj/ps2-space-game/src"
+    # Zed's global fallbackFlags inject -std=c++23; this is a C project.
+    Remove:
+        - "-std=*"
+---
+If:
+    PathMatch: .*\.h
+CompileFlags:
+    Add:
+        - "-xc"
