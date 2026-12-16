@@ -6,7 +6,6 @@
 #include <cglm/affine.h>
 #include <cglm/mat4.h>
 #include <cglm/types.h>
-#include <epoxy/gl_generated.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -18,6 +17,14 @@
 #define PS2_WIDTH 640
 #define PS2_HEIGHT 448
 #define ASPECT (4.0f / 3.0f)
+
+typedef struct {
+    RenderTarget *target;
+    int view_x, view_y, view_w, view_h;
+    GLuint world_shader, screen_shader;
+    GLint u_view_proj, u_camera, u_fog, u_dither, u_model;
+    GLuint empty_vao;
+} RenderParams;
 
 typedef struct {
     const Model *model;
@@ -98,6 +105,76 @@ static float axis(GLFWwindow *window, int positive, int negative) {
            (float)(glfwGetKey(window, negative) == GLFW_PRESS);
 }
 
+void compute_letterbox(int fb_w, int fb_h, int *x, int *y, int *w, int *h) {
+    if (fb_w == 0 || fb_h == 0)
+        return;
+    int view_w = fb_w, view_h = (int)((float)fb_w / ASPECT);
+    if (view_h > fb_h) {
+        view_h = fb_h;
+        view_w = (int)((float)fb_h * ASPECT);
+    }
+    *w = view_w;
+    *h = view_h;
+    *x = (fb_w - view_w) / 2, *y = (fb_h - view_h) / 2;
+}
+
+void render_world_pass(Game *game, World *world, RenderParams *params,
+                       Prop *props, int prop_count) {
+    mat4 identity = GLM_MAT4_IDENTITY_INIT;
+
+    if (game->ps2_mode) {
+        glBindFramebuffer(GL_FRAMEBUFFER, params->target->fbo);
+        glViewport(0, 0, params->target->width, params->target->height);
+    } else {
+        glViewport(params->view_x, params->view_y, params->view_w,
+                   params->view_h);
+    }
+    glEnable(GL_SCISSOR_TEST); /* so the clear leaves the bars black */
+    if (game->ps2_mode)
+        glScissor(0, 0, params->target->width, params->target->height);
+    else
+        glScissor(params->view_x, params->view_y, params->view_w,
+                  params->view_h);
+    glClearColor(FOG[0], FOG[1], FOG[2], 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+
+    mat4 view, proj, view_proj;
+    player_view(&game->player, view);
+    glm_perspective(glm_rad(60.0f), ASPECT, 0.1f, 200.0f, proj);
+    glm_mat4_mul(proj, view, view_proj);
+
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glUseProgram(params->world_shader);
+    glUniformMatrix4fv(params->u_view_proj, 1, GL_FALSE,
+                       (const float *)view_proj);
+    glUniform3fv(params->u_camera, 1, game->player.pos);
+    glUniform3fv(params->u_fog, 1, FOG);
+    glUniform1i(params->u_dither, game->ps2_mode);
+    glUniformMatrix4fv(params->u_model, 1, GL_FALSE, (const float *)identity);
+    world_draw(world);
+    for (int i = 0; i < prop_count; i++) {
+        glUniformMatrix4fv(params->u_model, 1, GL_FALSE,
+                           (const float *)props[i].transform);
+        model_draw(props[i].model);
+    }
+}
+
+void render_screen_pass(Game *game, RenderParams *params) {
+    if (game->ps2_mode) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(params->view_x, params->view_y, params->view_w,
+                   params->view_h);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glUseProgram(params->screen_shader);
+        glBindTexture(GL_TEXTURE_2D, params->target->color);
+        glBindVertexArray(params->empty_vao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+}
+
 int main(void) {
     glfwSetErrorCallback(on_error);
     if (!glfwInit())
@@ -144,14 +221,18 @@ int main(void) {
     };
     const int prop_count = sizeof props / sizeof props[0];
 
-    mat4 identity = GLM_MAT4_IDENTITY_INIT;
-    mat4 crate_matrix;
-    glm_translate_make(crate_matrix,
-                       (vec3){0.f, world_height(0.f, -5.f) + 4.f, -5.f});
     RenderTarget target = target_create(PS2_WIDTH, PS2_HEIGHT);
-    GLuint empty_vao; /* core profile needs one, even without attributes */
-    glGenVertexArrays(1, &empty_vao);
     game.player = player_spawn();
+
+    RenderParams params = (RenderParams){.target = &target,
+                                         .world_shader = world_shader,
+                                         .screen_shader = screen_shader,
+                                         .u_view_proj = u_view_proj,
+                                         .u_camera = u_camera,
+                                         .u_fog = u_fog,
+                                         .u_dither = u_dither,
+                                         .u_model = u_model};
+    glGenVertexArrays(1, &params.empty_vao);
 
     double last = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
@@ -167,72 +248,20 @@ int main(void) {
         /* largest 4:3 rectangle that fits the window */
         int fb_w, fb_h;
         glfwGetFramebufferSize(window, &fb_w, &fb_h);
-        if (fb_w == 0 || fb_h == 0)
-            continue;
-        int view_w = fb_w, view_h = (int)((float)fb_w / ASPECT);
-        if (view_h > fb_h) {
-            view_h = fb_h;
-            view_w = (int)((float)fb_h * ASPECT);
-        }
-        int view_x = (fb_w - view_w) / 2, view_y = (fb_h - view_h) / 2;
+        compute_letterbox(fb_w, fb_h, &params.view_x, &params.view_y,
+                          &params.view_w, &params.view_h);
 
         /* black bars */
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        /* pass 1: the world, at PS2 resolution */
-        if (game.ps2_mode) {
-            glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
-            glViewport(0, 0, target.width, target.height);
-        } else {
-            glViewport(view_x, view_y, view_w, view_h);
-        }
-        glEnable(GL_SCISSOR_TEST); /* so the clear leaves the bars black */
-        if (game.ps2_mode)
-            glScissor(0, 0, target.width, target.height);
-        else
-            glScissor(view_x, view_y, view_w, view_h);
-        glClearColor(FOG[0], FOG[1], FOG[2], 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glDisable(GL_SCISSOR_TEST);
-
-        mat4 view, proj, view_proj;
-        player_view(&game.player, view);
-        glm_perspective(glm_rad(60.0f), ASPECT, 0.1f, 200.0f, proj);
-        glm_mat4_mul(proj, view, view_proj);
-
-        glEnable(GL_DEPTH_TEST);
-        glEnable(GL_CULL_FACE);
-        glUseProgram(world_shader);
-        glUniformMatrix4fv(u_view_proj, 1, GL_FALSE, (const float *)view_proj);
-        glUniform3fv(u_camera, 1, game.player.pos);
-        glUniform3fv(u_fog, 1, FOG);
-        glUniform1i(u_dither, game.ps2_mode);
-        glUniformMatrix4fv(u_model, 1, GL_FALSE, (const float *)identity);
-        world_draw(&world);
-        for (int i = 0; i < prop_count; i++) {
-            glUniformMatrix4fv(u_model, 1, GL_FALSE,
-                               (const float *)props[i].transform);
-            model_draw(props[i].model);
-        }
-
-        /* pass 2: stretch the small frame onto the window */
-        if (game.ps2_mode) {
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(view_x, view_y, view_w, view_h);
-            glDisable(GL_DEPTH_TEST);
-            glDisable(GL_CULL_FACE);
-            glUseProgram(screen_shader);
-            glBindTexture(GL_TEXTURE_2D, target.color);
-            glBindVertexArray(empty_vao);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-        }
-
+        render_world_pass(&game, &world, &params, props, prop_count);
+        render_screen_pass(&game, &params);
         glfwSwapBuffers(window);
     }
 
-    glDeleteVertexArrays(1, &empty_vao);
+    glDeleteVertexArrays(1, &params.empty_vao);
     target_destroy(&target);
     model_destroy(&crate);
     model_destroy(&monkey);
