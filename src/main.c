@@ -56,6 +56,9 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action,
     if (key == GLFW_KEY_SPACE && game->player.on_ground) {
         player_jump(&game->player);
     }
+    if (key == GLFW_KEY_F) {
+        player_toggle_fly(&game->player);
+    }
 }
 
 static void on_click(GLFWwindow *window, int button, int action, int mods) {
@@ -147,10 +150,17 @@ int main(void) {
         double now = glfwGetTime();
         float dt = glm_min((float)(now - last), 0.05f);
         last = now;
-        player_move(&game.player, &game.world, axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
-                    axis(game.window, GLFW_KEY_D, GLFW_KEY_A),
-                    glfwGetKey(game.window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS,
-                    dt);
+
+        player_move(&game.player, &game.world,
+                    (PlayerInput){
+                        .forward = axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
+                        .strafe = axis(game.window, GLFW_KEY_D, GLFW_KEY_A),
+                        .sprint = glfwGetKey(game.window,
+                                             GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS,
+                        .dt = dt,
+                        .rise = axis(game.window, GLFW_KEY_SPACE,
+                                     GLFW_KEY_LEFT_CONTROL),
+                    });
         player_view(&game.player, game.params.camera.view);
         glm_vec3_copy(game.player.pos, game.params.camera.pos);
 
