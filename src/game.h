@@ -15,7 +15,7 @@ typedef struct {
     Player player;
     Model crate, monkey, ship, basic_cube;
     Prop props[MAX_PROPS];
-    int prop_count;
+    int prop_count, world_collider_count;
     double mouse_x, mouse_y;
     bool have_mouse;
 } Game;

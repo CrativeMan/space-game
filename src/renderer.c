@@ -37,26 +37,21 @@ static Mesh box_mesh_create(void) {
     return mesh_create(v, 36);
 }
 
-static void draw_collider_cages(const Renderer *params, const Prop *props,
-                                int prop_count) {
+static void draw_collider_cages(const Renderer *params, const Colliders *set) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, params->red);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
-    for (int i = 0; i < prop_count; i++) {
-        Model *m = props[i].model;
-        if (m->part_count == 0)
-            continue;
-
-        vec3 center, size;
-        glm_vec3_center(m->bounds.min, m->bounds.max, center);
-        glm_vec3_sub(m->bounds.max, m->bounds.min, size);
+    for (int i = 0; i < set->count; i++) {
+        const Collider *c = &set->items[i];
+        vec3 size;
+        glm_vec3_scale((float *)c->half, 2.0f, size);
 
         mat4 mat;
-        glm_mat4_copy((vec4 *)props[i].transform, mat);
-        glm_translate(mat, center);
+        glm_translate_make(mat, (float *)c->center);
+        glm_rotate_y(mat, c->yaw, mat);
         glm_scale(mat, size);
 
         glUniformMatrix4fv(params->u_model, 1, GL_FALSE, (const float *)mat);
@@ -67,6 +62,7 @@ static void draw_collider_cages(const Renderer *params, const Prop *props,
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 }
+
 static void render_world_pass(const World *world, Renderer *params,
                               const Prop *props, int prop_count) {
     mat4 identity = GLM_MAT4_IDENTITY_INIT;
@@ -109,7 +105,7 @@ static void render_world_pass(const World *world, Renderer *params,
     }
 
     if (params->draw_colliders)
-        draw_collider_cages(params, props, prop_count);
+        draw_collider_cages(params, &world->colliders);
 }
 
 static void render_screen_pass(Renderer *params) {

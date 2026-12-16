@@ -14,7 +14,7 @@ typedef struct {
     int part_count;
     GLuint *textures;
     int texture_count;
-    Box bounds;
+    Aabb bounds;
 } Model;
 
 Model model_load(const char *path);

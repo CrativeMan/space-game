@@ -5,13 +5,19 @@
 #include <math.h>
 
 #define EYE_HEIGHT 1.7f
+#define BODY_HEIGHT 1.8f
+#define BODY_RADIUS 0.4f
+#define STEP_HEIGHT 0.35f
+
 #define WALK_SPEED 4.0f
 #define SPRINT_SPEED 7.5f
 #define FLY_SPEED 12.f
 #define FLY_SPRINT 30.f
 #define SENSITIVITY 0.0022f
+
 #define GRAVITY 9.81f
-#define SNAP_DISTANCE 0.3f
+#define JUMP_HEIGHT 1.2f
+#define SNAP_DISTANCE STEP_HEIGHT
 
 Player player_spawn(const World *world) {
     return (Player){
@@ -44,51 +50,100 @@ void player_toggle_fly(Player *p) {
     p->flying = !p->flying;
 }
 
-void player_move(Player *p, const World *world, PlayerInput input) {
-    // jumping/flying
-    if (!p->flying) {
-        float len = hypotf(input.forward, input.strafe);
-        if (len > 0.0f) {
-            /* normalised, so diagonals are not faster */
-            float step = (input.sprint ? SPRINT_SPEED : WALK_SPEED) * input.dt / len;
-            float s = sinf(p->yaw), c = cosf(p->yaw);
-            p->pos[0] += (input.forward * s + input.strafe * c) * step;
-            p->pos[2] += (-input.forward * c + input.strafe * s) * step;
-        }
-        float limit = WORLD_HALF - 2.0f;
-        p->pos[0] = glm_clamp(p->pos[0], -limit, limit);
-        p->pos[2] = glm_clamp(p->pos[2], -limit, limit);
-        float floor_y = world_height(world, p->pos[0], p->pos[2]) + EYE_HEIGHT;
-        int snap = p->on_ground && p->vel_y <= 0.0f &&
-                   p->pos[1] - floor_y <= SNAP_DISTANCE;
+static void walk_horizontal(Body *body, const Player *p, const World *world,
+                            PlayerInput in) {
+    float dx = 0.0f, dz = 0.0f;
+    float len = hypotf(in.forward, in.strafe);
+    if (len > 0.0f) {
+        /* normalised, so diagonals are not faster */
+        float speed = (in.sprint ? SPRINT_SPEED : WALK_SPEED) * in.dt / len;
+        float s = sinf(p->yaw), c = cosf(p->yaw);
+        dx = (in.forward * s + in.strafe * c) * speed;
+        dz = (-in.forward * c + in.strafe * s) * speed;
+    }
 
-        if (snap) {
-            p->pos[1] = floor_y;
-            p->vel_y = 0.f;
-            p->on_ground = 1;
-        } else {
-            p->vel_y -= GRAVITY * input.dt;
-            p->pos[1] += p->vel_y * input.dt;
+    int steps = (int)ceilf(hypotf(dx, dz) / (0.5f * BODY_RADIUS));
+    if (steps < 1)
+        steps = 1;
+    for (int i = 0; i < steps; i++) {
+        body->pos[0] += dx / (float)steps;
+        body->pos[2] += dz / (float)steps;
+        colliders_push_out(&world->colliders, body, STEP_HEIGHT);
+    }
+}
 
-            if (p->pos[1] <= floor_y) {
-                p->pos[1] = floor_y;
-                p->vel_y = 0.f;
-                p->on_ground = 1;
-            } else {
-                p->on_ground = 0;
+static void walk_vertical(Body *body, Player *p, const World *world, float dt) {
+    float feet = body->pos[1];
+
+    float support = world_height(world, body->pos[0], body->pos[2]);
+    if (p->vel_y <= 0.0f)
+        support = fmaxf(support, colliders_floor(&world->colliders, body,
+                                                 STEP_HEIGHT));
+
+    if (p->on_ground && p->vel_y <= 0.0f && feet - support <= SNAP_DISTANCE) {
+        /* walking: follow the ground up and down instead of hopping */
+        feet = support;
+        p->vel_y = 0.0f;
+    } else {
+        p->vel_y -= GRAVITY * dt;
+        float new_feet = feet + p->vel_y * dt;
+
+        if (p->vel_y > 0.0f) { /* rising: hit our head on an overhang? */
+            float ceiling = colliders_ceiling(&world->colliders, body);
+            if (new_feet + BODY_HEIGHT > ceiling) {
+                new_feet = fmaxf(ceiling - BODY_HEIGHT, feet);
+                p->vel_y = 0.0f;
             }
         }
-    } else {
-        float cp = cosf(p->pitch), sp = sinf(p->pitch);
-        float s = sinf(p->yaw), c = cosf(p->yaw);
-        vec3 fwd = {s * cp, sp, -c * cp};
-        vec3 right = {c, 0.f, s};
-        float speed = input.sprint ? FLY_SPRINT : FLY_SPEED;
 
-        p->pos[0] += (input.forward * fwd[0] + input.strafe * right[0]) * speed * input.dt;
-        p->pos[1] += (input.forward * fwd[1] + input.rise) * speed * input.dt;
-        p->pos[2] += (input.forward * fwd[2] + input.strafe * right[2]) * speed * input.dt;
+        if (new_feet <= support) { /* landed */
+            new_feet = support;
+            p->vel_y = 0.0f;
+            p->on_ground = true;
+        } else {
+            p->on_ground = false;
+        }
+        feet = new_feet;
     }
+    body->pos[1] = feet;
+}
+
+static void fly(Player *p, PlayerInput in) {
+    float cp = cosf(p->pitch), sp = sinf(p->pitch);
+    float s = sinf(p->yaw), c = cosf(p->yaw);
+    vec3 fwd = {s * cp, sp, -c * cp};
+    vec3 right = {c, 0.f, s};
+    float speed = (in.sprint ? FLY_SPRINT : FLY_SPEED) * in.dt;
+
+    p->pos[0] += (in.forward * fwd[0] + in.strafe * right[0]) * speed;
+    p->pos[1] += (in.forward * fwd[1] + in.rise) * speed;
+    p->pos[2] += (in.forward * fwd[2] + in.strafe * right[2]) * speed;
+}
+
+static void walk(Player *p, const World *world, PlayerInput in) {
+    Body body = {
+        .pos = {p->pos[0], p->pos[1] - EYE_HEIGHT, p->pos[2]},
+        .radius = BODY_RADIUS,
+        .height = BODY_HEIGHT,
+    };
+
+    walk_horizontal(&body, p, world, in);
+    walk_vertical(&body, p, world, in.dt);
+
+    p->pos[0] = body.pos[0];
+    p->pos[1] = body.pos[1] + EYE_HEIGHT;
+    p->pos[2] = body.pos[2];
+}
+
+void player_move(Player *p, const World *world, PlayerInput in) {
+    if (p->flying)
+        fly(p, in);
+    else
+        walk(p, world, in);
+
+    float limit = WORLD_HALF - 2.0f; /* both modes stay inside the world */
+    p->pos[0] = glm_clamp(p->pos[0], -limit, limit);
+    p->pos[2] = glm_clamp(p->pos[2], -limit, limit);
 }
 
 void player_view(const Player *p, mat4 view) {

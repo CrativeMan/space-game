@@ -227,6 +227,7 @@ static void section_models(Game *g) {
 static void section_world(Game *g) {
     const World *w = &g->world;
     if (table_begin("world")) {
+        row_text("colliders", "%d / %d", w->colliders.count, MAX_COLLIDERS);
         row_text("size", "%.0f x %.0f m", WORLD_HALF * 2, WORLD_HALF * 2);
         row_text("cells", "%d x %d", CELLS, CELLS);
         row_text("ground tris", "%d", w->ground.count / 3);

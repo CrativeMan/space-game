@@ -1,5 +1,6 @@
 #include "world.h"
 #include "math_helpers.h"
+#include "collision.h"
 
 #include <cglm/cglm.h>
 #include <math.h>
@@ -104,10 +105,12 @@ static Mesh make_ground(const World *world) {
 }
 
 /* ---- ruins ------------------------------------------------------------- */
+typedef struct {
+    float x, z, base, w, h, d, yaw;
+} Ruin;
 
 /* append one box standing on the ground, rotated around the y axis */
-static int add_box(const World *world, Vertex *out, float cx, float cz,
-                   float w, float h, float d, float yaw) {
+static int add_box(const World *world, Vertex *out, const Ruin *r) {
     static const float faces[5][4][3] = {
         /* no bottom face */
         {{-1, 0, 1}, {1, 0, 1}, {1, 1, 1}, {-1, 1, 1}},     /* front */
@@ -121,20 +124,20 @@ static int add_box(const World *world, Vertex *out, float cx, float cz,
     };
     static const int order[6] = {0, 1, 2, 0, 2, 3};
 
-    float s = sinf(yaw), c = cosf(yaw);
-    float base = world_height(world, cx, cz) - 0.8f; /* half buried */
+    float s = sinf(r->yaw), c = cosf(r->yaw);
+
     int n = 0;
     for (int f = 0; f < 5; f++) {
         for (int k = 0; k < 6; k++) {
             const float *p = faces[f][order[k]];
             const float *nr = normals[f];
-            float lx = p[0] * w * 0.5f, ly = p[1] * h, lz = p[2] * d * 0.5f;
+            float lx = p[0] * r->w * 0.5f, ly = p[1] * r->h, lz = p[2] * r->d * 0.5f;
             float shade =
                 p[1] > 0.5f ? 1.0f : 0.45f; /* fake ambient occlusion */
             float u = f == 2 || f == 3 ? lz : lx;
             float v = f == 4 ? lz : ly;
             out[n++] = (Vertex){
-                .pos = {cx + lx * c + lz * s, base + ly, cz - lx * s + lz * c},
+                .pos = {r->x + lx * c + lz * s, r->base + ly, r->z - lx * s + lz * c},
                 .normal = {nr[0] * c + nr[2] * s, nr[1],
                            -nr[0] * s + nr[2] * c},
                 .uv = {u / 3.0f, v / 3.0f},
@@ -145,7 +148,13 @@ static int add_box(const World *world, Vertex *out, float cx, float cz,
     return n;
 }
 
-static Mesh make_ruins(const World *world) {
+static Collider ruin_collider(const Ruin *r) {
+    return collider_make((vec3){r->x, r->base + r->h * 0.5f, r->z},
+                         (vec3){r->w * 0.5f, r->h * 0.5f, r->d * 0.5f},
+                         r->yaw);
+}
+
+static Mesh make_ruins(World *world) {
     static Vertex v[RUINS * 30];
     int n = 0;
     for (int i = 0; i < RUINS; i++) {
@@ -154,9 +163,17 @@ static Mesh make_ruins(const World *world) {
         if (fabsf(x) < 6.0f && fabsf(z) < 6.0f)
             continue; /* keep the spawn point clear */
         float tall = hash(i, 3);
-        n += add_box(world, v + n, x, z, 1.0f + 4.0f * hash(i, 4),
-                     1.5f + 9.0f * tall * tall, 0.6f + 2.0f * hash(i, 5),
-                     6.2832f * hash(i, 6));
+        Ruin r = {
+            .x = x,
+            .z = z,
+            .base = world_height(world, x, z) - 0.8f, /* half buried */
+            .w = 1.0f + 4.0f * hash(i, 4),
+            .h = 1.5f + 9.0f * tall * tall,
+            .d = 0.6f + 2.0f * hash(i, 5),
+            .yaw = 6.2832f * hash(i, 6),
+        };
+        n += add_box(world, v + n, &r);
+        colliders_add(&world->colliders, ruin_collider(&r));
     }
     return mesh_create(v, n);
 }

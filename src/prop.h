@@ -12,5 +12,6 @@ typedef struct {
 
 Prop prop_make(Model *model, float x, float z, float height, float yaw,
                float scale, const World *world);
+Collider prop_collider(const Prop *prop);
 
 #endif

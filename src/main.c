@@ -132,6 +132,7 @@ bool game_init(Game *game) {
     game->props[3] =
         prop_make(&game->basic_cube, 0.f, 0.f, 5.f, 0.f, 1.f, &game->world);
     game->prop_count = 4;
+    game->world_collider_count = game->world.colliders.count;
     game->have_mouse = false;
 
     debug_ui_init(game->window);
@@ -151,6 +152,13 @@ void game_destroy(Game *game) {
     glfwTerminate();
 }
 
+static void sync_prop_colliders(Game *game) {
+    Colliders *set = &game->world.colliders;
+    set->count = game->world_collider_count;
+    for (int i = 0; i < game->prop_count; i++)
+        colliders_add(set, prop_collider(&game->props[i]));
+}
+
 int main(void) {
     Game game = {0};
     if (!game_init(&game))
@@ -165,6 +173,7 @@ int main(void) {
         float dt = glm_min((float)(now - last), 0.05f);
         last = now;
 
+        sync_prop_colliders(&game);
         player_move(&game.player, &game.world,
                     (PlayerInput){
                         .forward = axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
