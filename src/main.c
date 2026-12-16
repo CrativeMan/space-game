@@ -1,11 +1,13 @@
-#include "world.h"
-#include "renderer.h"
 #include "game.h"
+#include "model.h"
+#include "renderer.h"
+#include "world.h"
 
 #include <cglm/affine-pre.h>
 #include <cglm/affine.h>
 #include <cglm/mat4.h>
 #include <cglm/types.h>
+#include <stdbool.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -36,7 +38,7 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action,
     if (key == GLFW_KEY_ESCAPE)
         capture_mouse(window, 0);
     if (key == GLFW_KEY_F1)
-        game->ps2_mode = !game->ps2_mode;
+        game->params.ps2_mode = !game->params.ps2_mode;
     if (key == GLFW_KEY_SPACE && game->player.on_ground) {
         game->player.on_ground = 0;
         game->player.vel_y = JUMP_SPEED;
@@ -68,11 +70,10 @@ static float axis(GLFWwindow *window, int positive, int negative) {
            (float)(glfwGetKey(window, negative) == GLFW_PRESS);
 }
 
-
-int main(void) {
+bool game_init(Game *game) {
     glfwSetErrorCallback(on_error);
     if (!glfwInit())
-        return EXIT_FAILURE;
+        return false;
 
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -81,55 +82,66 @@ int main(void) {
     GLFWwindow *window = glfwCreateWindow(1280, 960, "seedrun", NULL, NULL);
     if (!window) {
         glfwTerminate();
-        return EXIT_FAILURE;
+        return false;
     }
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
 
-    Game game = {.ps2_mode = 1};
-    glfwSetWindowUserPointer(window, &game);
+    glfwSetWindowUserPointer(window, game);
     glfwSetKeyCallback(window, on_key);
     glfwSetMouseButtonCallback(window, on_click);
     glfwSetCursorPosCallback(window, on_cursor);
     capture_mouse(window, 1);
 
-    World world = world_create();
-    Model crate = model_load("resources/test_crate.glb");
-    Model monkey = model_load("resources/Untitled.glb");
-    Model ship = model_load("resources/ship.glb");
+    game->window = window;
+    game->params = renderer_init();
+    game->world = world_create();
+    game->player = player_spawn();
+    game->crate = model_load("resources/test_crate.glb");
+    game->monkey = model_load("resources/Untitled.glb");
+    game->ship = model_load("resources/ship.glb");
+    game->props[0] = prop_make(&game->crate, 0.f, -5.f, 0.0f, 0.f, 1.f);
+    game->props[1] = prop_make(&game->monkey, 4.f, -9.f, 1.f, 0.7f, 1.f);
+    game->props[2] = prop_make(&game->ship, -5.f, 5.f, 2.f, 0.4f, 1.f);
+    game->prop_count = 3;
+    game->have_mouse = true;
 
-    Prop props[] = {
-        prop_make(&crate, 0.f, -5.f, 0.0f, 0.f, 1.f),
-        prop_make(&monkey, 4.f, -9.f, 1.f, 0.7f, 1.f),
-        prop_make(&ship, -5.f, 5.f, 2.f, 0.4f, 1.f),
-    };
-    const int prop_count = sizeof props / sizeof props[0];
+    return true;
+}
 
-    game.player = player_spawn();
+void game_destroy(Game *game) {
+    model_destroy(&game->crate);
+    model_destroy(&game->monkey);
+    model_destroy(&game->ship);
+    renderer_destroy(&game->params);
+    world_destroy(&game->world);
+    glfwDestroyWindow(game->window);
+    glfwTerminate();
+}
 
-    RenderParams params = renderer_init();
+int main(void) {
+    Game game = {0};
+    if (!game_init(&game))
+        return EXIT_FAILURE;
 
     double last = glfwGetTime();
-    while (!glfwWindowShouldClose(window)) {
+    while (!glfwWindowShouldClose(game.window)) {
         glfwPollEvents();
 
         double now = glfwGetTime();
         float dt = glm_min((float)(now - last), 0.05f);
         last = now;
-        player_move(&game.player, axis(window, GLFW_KEY_W, GLFW_KEY_S),
-                    axis(window, GLFW_KEY_D, GLFW_KEY_A),
-                    glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS, dt);
-        player_view(&game.player, params.camera.view);
+        player_move(&game.player, axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
+                    axis(game.window, GLFW_KEY_D, GLFW_KEY_A),
+                    glfwGetKey(game.window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS,
+                    dt);
+        player_view(&game.player, game.params.camera.view);
+        glm_vec3_copy(game.player.pos, game.params.camera.pos);
 
-        render(window, &world, &params, props, prop_count);
+        render(game.window, &game.world, &game.params, game.props,
+               game.prop_count);
     }
 
-    model_destroy(&crate);
-    model_destroy(&monkey);
-    model_destroy(&ship);
-    renderer_destroy(&params);
-    world_destroy(&world);
-    glfwDestroyWindow(window);
-    glfwTerminate();
+    game_destroy(&game);
     return EXIT_SUCCESS;
 }

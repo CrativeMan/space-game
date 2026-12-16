@@ -119,6 +119,7 @@ RenderParams renderer_init(void) {
         shader_load("shaders/screen.vert", "shaders/screen.frag");
 
     RenderParams params = (RenderParams){
+        .ps2_mode = true,
         .target = target_create(PS2_WIDTH, PS2_HEIGHT),
         .world_shader = world_shader,
         .screen_shader = screen_shader,

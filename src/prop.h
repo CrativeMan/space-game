@@ -5,11 +5,11 @@
 #include <cglm/cglm.h>
 
 typedef struct {
-    const Model *model;
+    Model *model;
     mat4 transform;
 } Prop;
 
-Prop prop_make(const Model *model, float x, float z, float height, float yaw,
+Prop prop_make(Model *model, float x, float z, float height, float yaw,
                float scale);
 
 #endif
