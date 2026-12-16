@@ -1,9 +1,8 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 
+#include "world.h"
 #include <cglm/cglm.h>
-
-#define JUMP_SPEED 20.f
 
 typedef struct {
     vec3 pos;         /* eye position */
@@ -12,10 +11,10 @@ typedef struct {
     int on_ground;
 } Player;
 
-Player player_spawn(void);
+Player player_spawn(const World *world);
 void player_look(Player *p, float dx, float dy);
-/* forward and strafe are -1..1 */
-void player_move(Player *p, float forward, float strafe, int sprint, float dt);
+void player_jump(Player *p);
+void player_move(Player *p, const World *world, float forward, float strafe, int sprint, float dt);
 void player_view(const Player *p, mat4 view);
 
 #endif

@@ -5,8 +5,8 @@
 const float FOG[3] = {21 / 31.0f, 15 / 31.0f, 10 / 31.0f};
 
 // Private
-static void render_world_pass(World *world, RenderParams *params,
-                              Prop *props, int prop_count) {
+static void render_world_pass(const World *world, Renderer *params,
+                              const Prop *props, int prop_count) {
     mat4 identity = GLM_MAT4_IDENTITY_INIT;
 
     if (params->ps2_mode) {
@@ -47,7 +47,7 @@ static void render_world_pass(World *world, RenderParams *params,
     }
 }
 
-static void render_screen_pass(RenderParams *params) {
+static void render_screen_pass(Renderer *params) {
     if (params->ps2_mode) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(params->view_x, params->view_y, params->view_w,
@@ -61,19 +61,6 @@ static void render_screen_pass(RenderParams *params) {
     }
 }
 
-static void compute_letterbox(int fb_w, int fb_h, int *x, int *y, int *w,
-                              int *h) {
-    if (fb_w == 0 || fb_h == 0)
-        return;
-    int view_w = fb_w, view_h = (int)((float)fb_w / ASPECT);
-    if (view_h > fb_h) {
-        view_h = fb_h;
-        view_w = (int)((float)fb_h * ASPECT);
-    }
-    *w = view_w;
-    *h = view_h;
-    *x = (fb_w - view_w) / 2, *y = (fb_h - view_h) / 2;
-}
 
 // Public
 RenderTarget target_create(int width, int height) {
@@ -112,13 +99,13 @@ void target_destroy(RenderTarget *t) {
     glDeleteTextures(1, &t->color);
 }
 
-RenderParams renderer_init(void) {
+Renderer renderer_init(void) {
     GLuint world_shader =
         shader_load("shaders/world.vert", "shaders/world.frag");
     GLuint screen_shader =
         shader_load("shaders/screen.vert", "shaders/screen.frag");
 
-    RenderParams params = (RenderParams){
+    Renderer params = (Renderer){
         .ps2_mode = true,
         .target = target_create(PS2_WIDTH, PS2_HEIGHT),
         .world_shader = world_shader,
@@ -134,21 +121,16 @@ RenderParams renderer_init(void) {
     return params;
 }
 
-void renderer_destroy(RenderParams *params) {
+void renderer_destroy(Renderer *params) {
     target_destroy(&params->target);
     glDeleteProgram(params->world_shader);
     glDeleteProgram(params->screen_shader);
     glDeleteVertexArrays(1, &params->empty_vao);
 }
 
-void render(GLFWwindow *window, World *world, RenderParams *params,
-            Prop *props, int prop_count) {
+void render(const World *world, Renderer *params,
+            const Prop *props, int prop_count) {
 
-    /* largest 4:3 rectangle that fits the window */
-    int fb_w, fb_h;
-    glfwGetFramebufferSize(window, &fb_w, &fb_h);
-    compute_letterbox(fb_w, fb_h, &params->view_x, &params->view_y,
-                      &params->view_w, &params->view_h);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -156,5 +138,4 @@ void render(GLFWwindow *window, World *world, RenderParams *params,
 
     render_world_pass(world, params, props, prop_count);
     render_screen_pass(params);
-    glfwSwapBuffers(window);
 }

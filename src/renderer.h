@@ -3,8 +3,7 @@
 
 #include "world.h"
 #include "prop.h"
-#include <GLFW/glfw3.h>
-#include <epoxy/gl.h>
+#include <stdbool.h>
 
 #define ASPECT (4.0f / 3.0f)
 
@@ -31,13 +30,13 @@ typedef struct {
     GLint u_view_proj, u_camera, u_fog, u_dither, u_model;
     GLuint empty_vao;
     Camera camera;
-} RenderParams;
+} Renderer;
 
 RenderTarget target_create(int width, int height);
 void target_destroy(RenderTarget *t);
 
-RenderParams renderer_init(void);
-void renderer_destroy(RenderParams *params);
-void render(GLFWwindow *window, World *world, RenderParams *params, Prop *props, int prop_count);
+Renderer renderer_init(void);
+void renderer_destroy(Renderer *params);
+void render(const World *world, Renderer *params, const Prop *props, int prop_count);
 
 #endif

@@ -4,7 +4,6 @@
 #include <cglm/mat4.h>
 #include <cglm/types.h>
 #include <cglm/vec3.h>
-#include <epoxy/gl_generated.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

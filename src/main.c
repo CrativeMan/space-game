@@ -1,5 +1,6 @@
 #include "game.h"
 #include "model.h"
+#include "player.h"
 #include "renderer.h"
 #include "world.h"
 
@@ -9,11 +10,24 @@
 #include <cglm/types.h>
 #include <stdbool.h>
 
-#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
 #include <stdio.h>
 #include <stdlib.h>
+
+static void compute_letterbox(int fb_w, int fb_h, int *x, int *y, int *w,
+                              int *h) {
+    if (fb_w == 0 || fb_h == 0)
+        return;
+    int view_w = fb_w, view_h = (int)((float)fb_w / ASPECT);
+    if (view_h > fb_h) {
+        view_h = fb_h;
+        view_w = (int)((float)fb_h * ASPECT);
+    }
+    *w = view_w;
+    *h = view_h;
+    *x = (fb_w - view_w) / 2, *y = (fb_h - view_h) / 2;
+}
 
 static void on_error(int code, const char *text) {
     fprintf(stderr, "GLFW %d: %s\n", code, text);
@@ -40,8 +54,7 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action,
     if (key == GLFW_KEY_F1)
         game->params.ps2_mode = !game->params.ps2_mode;
     if (key == GLFW_KEY_SPACE && game->player.on_ground) {
-        game->player.on_ground = 0;
-        game->player.vel_y = JUMP_SPEED;
+        player_jump(&game->player);
     }
 }
 
@@ -96,15 +109,18 @@ bool game_init(Game *game) {
     game->window = window;
     game->params = renderer_init();
     game->world = world_create();
-    game->player = player_spawn();
+    game->player = player_spawn(&game->world);
     game->crate = model_load("resources/test_crate.glb");
     game->monkey = model_load("resources/Untitled.glb");
     game->ship = model_load("resources/ship.glb");
-    game->props[0] = prop_make(&game->crate, 0.f, -5.f, 0.0f, 0.f, 1.f);
-    game->props[1] = prop_make(&game->monkey, 4.f, -9.f, 1.f, 0.7f, 1.f);
-    game->props[2] = prop_make(&game->ship, -5.f, 5.f, 2.f, 0.4f, 1.f);
+    game->props[0] =
+        prop_make(&game->crate, 0.f, -5.f, 0.0f, 0.f, 1.f, &game->world);
+    game->props[1] =
+        prop_make(&game->monkey, 4.f, -9.f, 1.f, 0.7f, 1.f, &game->world);
+    game->props[2] =
+        prop_make(&game->ship, -5.f, 5.f, 2.f, 0.4f, 1.f, &game->world);
     game->prop_count = 3;
-    game->have_mouse = true;
+    game->have_mouse = false;
 
     return true;
 }
@@ -131,15 +147,22 @@ int main(void) {
         double now = glfwGetTime();
         float dt = glm_min((float)(now - last), 0.05f);
         last = now;
-        player_move(&game.player, axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
+        player_move(&game.player, &game.world, axis(game.window, GLFW_KEY_W, GLFW_KEY_S),
                     axis(game.window, GLFW_KEY_D, GLFW_KEY_A),
                     glfwGetKey(game.window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS,
                     dt);
         player_view(&game.player, game.params.camera.view);
         glm_vec3_copy(game.player.pos, game.params.camera.pos);
 
-        render(game.window, &game.world, &game.params, game.props,
-               game.prop_count);
+        /* largest 4:3 rectangle that fits the window */
+        int fb_w, fb_h;
+        glfwGetFramebufferSize(game.window, &fb_w, &fb_h);
+        compute_letterbox(fb_w, fb_h, &game.params.view_x, &game.params.view_y,
+                          &game.params.view_w, &game.params.view_h);
+
+        render(&game.world, &game.params, game.props, game.prop_count);
+
+        glfwSwapBuffers(game.window);
     }
 
     game_destroy(&game);

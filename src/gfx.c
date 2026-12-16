@@ -1,6 +1,5 @@
 #include "gfx.h"
 
-#include <epoxy/gl_generated.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>

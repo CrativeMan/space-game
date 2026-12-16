@@ -2,6 +2,7 @@
 #define PROP_H
 
 #include "model.h"
+#include "world.h"
 #include <cglm/cglm.h>
 
 typedef struct {
@@ -10,6 +11,6 @@ typedef struct {
 } Prop;
 
 Prop prop_make(Model *model, float x, float z, float height, float yaw,
-               float scale);
+               float scale, const World *world);
 
 #endif

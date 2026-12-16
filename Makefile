@@ -1,4 +1,5 @@
 CFLAGS += -std=c11 -Wall -Wextra -O2 -g $(shell pkg-config --cflags glfw3 epoxy cglm) -Ilib/csl -Ilib -Isrc
+CFLAGS += -DGLFW_INCLUDE_NONE
 LDLIBS += $(shell pkg-config --libs glfw3 epoxy cglm gl) -lm -lcimgui -Llib/cimgui -Wl,-rpath=lib/cimgui
 
 SRC := $(wildcard src/*.c)

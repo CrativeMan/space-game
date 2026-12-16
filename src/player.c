@@ -11,9 +11,9 @@
 #define GRAVITY 9.81f
 #define SNAP_DISTANCE 0.3f
 
-Player player_spawn(void) {
+Player player_spawn(const World *world) {
     return (Player){
-        .pos = {0.0f, world_height(0.0f, 0.0f) + EYE_HEIGHT + 10.f, 0.0f}};
+        .pos = {0.0f, world_height(world, 0.0f, 0.0f) + EYE_HEIGHT + 10.f, 0.0f}};
 }
 
 void player_look(Player *p, float dx, float dy) {
@@ -22,7 +22,15 @@ void player_look(Player *p, float dx, float dy) {
         glm_clamp(p->pitch - dy * SENSITIVITY, glm_rad(-85.0f), glm_rad(85.0f));
 }
 
-void player_move(Player *p, float forward, float strafe, int sprint, float dt) {
+#define JUMP_HEIGHT 1.2f   /* metres */
+
+void player_jump(Player *p) {
+    if (!p->on_ground) return;
+    p->on_ground = 0;
+    p->vel_y = sqrtf(2.f * GRAVITY * JUMP_HEIGHT);   /* about 4.85 m/s */
+}
+
+void player_move(Player *p, const World *world, float forward, float strafe, int sprint, float dt) {
     float len = hypotf(forward, strafe);
     if (len > 0.0f) {
         /* normalised, so diagonals are not faster */
@@ -36,7 +44,7 @@ void player_move(Player *p, float forward, float strafe, int sprint, float dt) {
     p->pos[2] = glm_clamp(p->pos[2], -limit, limit);
 
     // jumping/flying
-    float floor_y = world_height(p->pos[0], p->pos[2]) + EYE_HEIGHT;
+    float floor_y = world_height(world, p->pos[0], p->pos[2]) + EYE_HEIGHT;
     int snap = p->on_ground && p->vel_y <= 0.0f &&
                p->pos[1] - floor_y <= SNAP_DISTANCE;
 
