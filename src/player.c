@@ -45,7 +45,6 @@ void player_toggle_fly(Player *p) {
 }
 
 void player_move(Player *p, const World *world, PlayerInput input) {
-    printf("dt=%f fwd=%f y=%f\n", input.dt, input.forward, p->pos[1]);
     // jumping/flying
     if (!p->flying) {
         float len = hypotf(input.forward, input.strafe);

@@ -1,3 +1,4 @@
+#include "debug_ui.h"
 #include "game.h"
 #include "model.h"
 #include "player.h"
@@ -49,21 +50,25 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action,
     Game *game = glfwGetWindowUserPointer(window);
     if (action != GLFW_PRESS)
         return;
+    if (debug_ui_wants_keyboard())
+        return;
     if (key == GLFW_KEY_ESCAPE)
         capture_mouse(window, 0);
     if (key == GLFW_KEY_F1)
         game->params.ps2_mode = !game->params.ps2_mode;
-    if (key == GLFW_KEY_SPACE && game->player.on_ground) {
+    if (key == GLFW_KEY_F3)
+        debug_ui_toggle();
+    if (key == GLFW_KEY_SPACE && game->player.on_ground)
         player_jump(&game->player);
-    }
-    if (key == GLFW_KEY_F) {
+    if (key == GLFW_KEY_F)
         player_toggle_fly(&game->player);
-    }
 }
 
 static void on_click(GLFWwindow *window, int button, int action, int mods) {
     (void)button;
     (void)mods;
+    if (debug_ui_wants_mouse())
+        return;
     if (action == GLFW_PRESS &&
         glfwGetInputMode(window, GLFW_CURSOR) == GLFW_CURSOR_NORMAL)
         capture_mouse(window, 1);
@@ -125,10 +130,13 @@ bool game_init(Game *game) {
     game->prop_count = 3;
     game->have_mouse = false;
 
+    debug_ui_init(game->window);
+
     return true;
 }
 
 void game_destroy(Game *game) {
+    debug_ui_shutdown();
     model_destroy(&game->crate);
     model_destroy(&game->monkey);
     model_destroy(&game->ship);
@@ -146,6 +154,7 @@ int main(void) {
     double last = glfwGetTime();
     while (!glfwWindowShouldClose(game.window)) {
         glfwPollEvents();
+        debug_ui_begin();
 
         double now = glfwGetTime();
         float dt = glm_min((float)(now - last), 0.05f);
@@ -171,6 +180,9 @@ int main(void) {
                           &game.params.view_w, &game.params.view_h);
 
         render(&game.world, &game.params, game.props, game.prop_count);
+
+        debug_ui_draw(&game, dt);
+        debug_ui_render();
 
         glfwSwapBuffers(game.window);
     }

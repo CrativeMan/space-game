@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include <epoxy/gl_generated.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -130,12 +131,12 @@ void renderer_destroy(Renderer *params) {
 
 void render(const World *world, Renderer *params,
             const Prop *props, int prop_count) {
-
-
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    glPolygonMode(GL_FRONT_AND_BACK, params->wireframe ? GL_LINE : GL_FILL);
     render_world_pass(world, params, props, prop_count);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     render_screen_pass(params);
 }
