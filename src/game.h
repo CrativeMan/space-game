@@ -1,7 +1,6 @@
 #ifndef MAIN_H
 #define MAIN_H
 
-#include "model.h"
 #include "player.h"
 
 typedef struct {
@@ -10,10 +9,5 @@ typedef struct {
     int have_mouse; /* mouse_x/y are valid */
     int ps2_mode;
 } Game;
-
-typedef struct {
-    const Model *model;
-    mat4 transform;
-} Prop;
 
 #endif

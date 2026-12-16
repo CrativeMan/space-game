@@ -1,7 +1,7 @@
-#include "gfx.h"
 #include "world.h"
 #include "renderer.h"
-#include "main.h"
+#include "game.h"
+
 #include <cglm/affine-pre.h>
 #include <cglm/affine.h>
 #include <cglm/mat4.h>
@@ -12,21 +12,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-
-/* PS2 NTSC-ish frame, shown on a 4:3 screen (so the pixels are not square) */
-#define PS2_WIDTH 640
-#define PS2_HEIGHT 448
-
-static Prop prop_make(const Model *model, float x, float z, float height,
-                      float yaw, float scale) {
-    Prop p = {.model = model};
-    glm_translate_make(p.transform, (vec3){x, world_height(x, z) + height, z});
-    glm_rotate_y(p.transform, yaw, p.transform);
-    glm_scale_uni(p.transform, scale);
-    return p;
-}
-
-/* every channel is a multiple of 1/31 so the sky survives 15-bit dithering */
 
 static void on_error(int code, const char *text) {
     fprintf(stderr, "GLFW %d: %s\n", code, text);
@@ -83,19 +68,6 @@ static float axis(GLFWwindow *window, int positive, int negative) {
            (float)(glfwGetKey(window, negative) == GLFW_PRESS);
 }
 
-void compute_letterbox(int fb_w, int fb_h, int *x, int *y, int *w, int *h) {
-    if (fb_w == 0 || fb_h == 0)
-        return;
-    int view_w = fb_w, view_h = (int)((float)fb_w / ASPECT);
-    if (view_h > fb_h) {
-        view_h = fb_h;
-        view_w = (int)((float)fb_h * ASPECT);
-    }
-    *w = view_w;
-    *h = view_h;
-    *x = (fb_w - view_w) / 2, *y = (fb_h - view_h) / 2;
-}
-
 
 int main(void) {
     glfwSetErrorCallback(on_error);
@@ -121,16 +93,6 @@ int main(void) {
     glfwSetCursorPosCallback(window, on_cursor);
     capture_mouse(window, 1);
 
-    GLuint world_shader =
-        shader_load("shaders/world.vert", "shaders/world.frag");
-    GLuint screen_shader =
-        shader_load("shaders/screen.vert", "shaders/screen.frag");
-    GLint u_view_proj = glGetUniformLocation(world_shader, "u_view_proj");
-    GLint u_camera = glGetUniformLocation(world_shader, "u_camera");
-    GLint u_fog = glGetUniformLocation(world_shader, "u_fog");
-    GLint u_dither = glGetUniformLocation(world_shader, "u_dither");
-    GLint u_model = glGetUniformLocation(world_shader, "u_model");
-
     World world = world_create();
     Model crate = model_load("resources/test_crate.glb");
     Model monkey = model_load("resources/Untitled.glb");
@@ -143,18 +105,9 @@ int main(void) {
     };
     const int prop_count = sizeof props / sizeof props[0];
 
-    RenderTarget target = target_create(PS2_WIDTH, PS2_HEIGHT);
     game.player = player_spawn();
 
-    RenderParams params = (RenderParams){.target = &target,
-                                         .world_shader = world_shader,
-                                         .screen_shader = screen_shader,
-                                         .u_view_proj = u_view_proj,
-                                         .u_camera = u_camera,
-                                         .u_fog = u_fog,
-                                         .u_dither = u_dither,
-                                         .u_model = u_model};
-    glGenVertexArrays(1, &params.empty_vao);
+    RenderParams params = renderer_init();
 
     double last = glfwGetTime();
     while (!glfwWindowShouldClose(window)) {
@@ -166,24 +119,16 @@ int main(void) {
         player_move(&game.player, axis(window, GLFW_KEY_W, GLFW_KEY_S),
                     axis(window, GLFW_KEY_D, GLFW_KEY_A),
                     glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS, dt);
+        player_view(&game.player, params.camera.view);
 
-        /* largest 4:3 rectangle that fits the window */
-        int fb_w, fb_h;
-        glfwGetFramebufferSize(window, &fb_w, &fb_h);
-        compute_letterbox(fb_w, fb_h, &params.view_x, &params.view_y,
-                          &params.view_w, &params.view_h);
-
-        render(window, &game, &world, &params, props, prop_count);
+        render(window, &world, &params, props, prop_count);
     }
 
-    glDeleteVertexArrays(1, &params.empty_vao);
-    target_destroy(&target);
     model_destroy(&crate);
     model_destroy(&monkey);
     model_destroy(&ship);
+    renderer_destroy(&params);
     world_destroy(&world);
-    glDeleteProgram(world_shader);
-    glDeleteProgram(screen_shader);
     glfwDestroyWindow(window);
     glfwTerminate();
     return EXIT_SUCCESS;
