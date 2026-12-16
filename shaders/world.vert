@@ -25,5 +25,5 @@ void main() {
 	// Lighting and fog
 	float diffuse = max(dot(normalize(mat3(u_model) * a_normal), SUND_DIR), 0.0);
 	v_light = a_color * (AMBIENT + SUN * diffuse);
-	v_fog = smoothstep(6.0, 60.0, distance(a_pos, u_camera));
+	v_fog = smoothstep(40.0, 250.0, distance(a_pos, u_camera));
 }

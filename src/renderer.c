@@ -85,7 +85,7 @@ static void render_world_pass(const World *world, Renderer *params,
     glDisable(GL_SCISSOR_TEST);
 
     mat4 proj, view_proj;
-    glm_perspective(glm_rad(60.0f), ASPECT, 0.1f, 200.0f, proj);
+    glm_perspective(glm_rad(60.0f), ASPECT, 0.2f, 500.0f, proj);
     glm_mat4_mul(proj, params->camera.view, view_proj);
 
     glEnable(GL_DEPTH_TEST);
