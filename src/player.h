@@ -3,9 +3,13 @@
 
 #include <cglm/cglm.h>
 
+#define JUMP_SPEED 20.f
+
 typedef struct {
     vec3 pos;         /* eye position */
     float yaw, pitch; /* radians */
+    float vel_y;
+    int on_ground;
 } Player;
 
 Player player_spawn(void);

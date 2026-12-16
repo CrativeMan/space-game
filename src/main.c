@@ -67,6 +67,10 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action,
         capture_mouse(window, 0);
     if (key == GLFW_KEY_F1)
         game->ps2_mode = !game->ps2_mode;
+    if (key == GLFW_KEY_SPACE && game->player.on_ground) {
+        game->player.on_ground = 0;
+        game->player.vel_y = JUMP_SPEED;
+    }
 }
 
 static void on_click(GLFWwindow *window, int button, int action, int mods) {
@@ -135,8 +139,8 @@ int main(void) {
 
     Prop props[] = {
         prop_make(&crate, 0.f, -5.f, 0.0f, 0.f, 1.f),
-        prop_make(&monkey, 4.f, -9.f, 1.f,0.7f, 1.f),
-        prop_make(&ship, -5.f, 5.f, 2.f,0.4f, 1.f),
+        prop_make(&monkey, 4.f, -9.f, 1.f, 0.7f, 1.f),
+        prop_make(&ship, -5.f, 5.f, 2.f, 0.4f, 1.f),
     };
     const int prop_count = sizeof props / sizeof props[0];
 
