@@ -25,6 +25,7 @@ Mesh mesh_create(const Vertex *vertices, GLsizei count);
 void mesh_draw(const Mesh *mesh);
 void mesh_destroy(Mesh *mesh);
 GLuint texture_create(int size, const unsigned char *rgb);
+GLuint texture_create_rgb(int width, int height, const unsigned char *rgb);
 RenderTarget target_create(int width, int height);
 void target_destroy(RenderTarget *target);
 
