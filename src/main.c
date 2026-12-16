@@ -1,7 +1,7 @@
 #include "gfx.h"
-#include "model.h"
-#include "player.h"
 #include "world.h"
+#include "renderer.h"
+#include "main.h"
 #include <cglm/affine-pre.h>
 #include <cglm/affine.h>
 #include <cglm/mat4.h>
@@ -16,20 +16,6 @@
 /* PS2 NTSC-ish frame, shown on a 4:3 screen (so the pixels are not square) */
 #define PS2_WIDTH 640
 #define PS2_HEIGHT 448
-#define ASPECT (4.0f / 3.0f)
-
-typedef struct {
-    RenderTarget *target;
-    int view_x, view_y, view_w, view_h;
-    GLuint world_shader, screen_shader;
-    GLint u_view_proj, u_camera, u_fog, u_dither, u_model;
-    GLuint empty_vao;
-} RenderParams;
-
-typedef struct {
-    const Model *model;
-    mat4 transform;
-} Prop;
 
 static Prop prop_make(const Model *model, float x, float z, float height,
                       float yaw, float scale) {
@@ -41,14 +27,6 @@ static Prop prop_make(const Model *model, float x, float z, float height,
 }
 
 /* every channel is a multiple of 1/31 so the sky survives 15-bit dithering */
-static const float FOG[3] = {21 / 31.0f, 15 / 31.0f, 10 / 31.0f};
-
-typedef struct {
-    Player player;
-    double mouse_x, mouse_y;
-    int have_mouse; /* mouse_x/y are valid */
-    int ps2_mode;
-} Game;
 
 static void on_error(int code, const char *text) {
     fprintf(stderr, "GLFW %d: %s\n", code, text);
@@ -118,62 +96,6 @@ void compute_letterbox(int fb_w, int fb_h, int *x, int *y, int *w, int *h) {
     *x = (fb_w - view_w) / 2, *y = (fb_h - view_h) / 2;
 }
 
-void render_world_pass(Game *game, World *world, RenderParams *params,
-                       Prop *props, int prop_count) {
-    mat4 identity = GLM_MAT4_IDENTITY_INIT;
-
-    if (game->ps2_mode) {
-        glBindFramebuffer(GL_FRAMEBUFFER, params->target->fbo);
-        glViewport(0, 0, params->target->width, params->target->height);
-    } else {
-        glViewport(params->view_x, params->view_y, params->view_w,
-                   params->view_h);
-    }
-    glEnable(GL_SCISSOR_TEST); /* so the clear leaves the bars black */
-    if (game->ps2_mode)
-        glScissor(0, 0, params->target->width, params->target->height);
-    else
-        glScissor(params->view_x, params->view_y, params->view_w,
-                  params->view_h);
-    glClearColor(FOG[0], FOG[1], FOG[2], 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glDisable(GL_SCISSOR_TEST);
-
-    mat4 view, proj, view_proj;
-    player_view(&game->player, view);
-    glm_perspective(glm_rad(60.0f), ASPECT, 0.1f, 200.0f, proj);
-    glm_mat4_mul(proj, view, view_proj);
-
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE);
-    glUseProgram(params->world_shader);
-    glUniformMatrix4fv(params->u_view_proj, 1, GL_FALSE,
-                       (const float *)view_proj);
-    glUniform3fv(params->u_camera, 1, game->player.pos);
-    glUniform3fv(params->u_fog, 1, FOG);
-    glUniform1i(params->u_dither, game->ps2_mode);
-    glUniformMatrix4fv(params->u_model, 1, GL_FALSE, (const float *)identity);
-    world_draw(world);
-    for (int i = 0; i < prop_count; i++) {
-        glUniformMatrix4fv(params->u_model, 1, GL_FALSE,
-                           (const float *)props[i].transform);
-        model_draw(props[i].model);
-    }
-}
-
-void render_screen_pass(Game *game, RenderParams *params) {
-    if (game->ps2_mode) {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(params->view_x, params->view_y, params->view_w,
-                   params->view_h);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_CULL_FACE);
-        glUseProgram(params->screen_shader);
-        glBindTexture(GL_TEXTURE_2D, params->target->color);
-        glBindVertexArray(params->empty_vao);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-    }
-}
 
 int main(void) {
     glfwSetErrorCallback(on_error);
@@ -251,14 +173,7 @@ int main(void) {
         compute_letterbox(fb_w, fb_h, &params.view_x, &params.view_y,
                           &params.view_w, &params.view_h);
 
-        /* black bars */
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-        render_world_pass(&game, &world, &params, props, prop_count);
-        render_screen_pass(&game, &params);
-        glfwSwapBuffers(window);
+        render(window, &game, &world, &params, props, prop_count);
     }
 
     glDeleteVertexArrays(1, &params.empty_vao);
