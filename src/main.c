@@ -2,6 +2,7 @@
 #include "game.h"
 #include "model.h"
 #include "player.h"
+#include "prop.h"
 #include "renderer.h"
 #include "world.h"
 
@@ -121,13 +122,16 @@ bool game_init(Game *game) {
     game->crate = model_load("resources/test_crate.glb");
     game->monkey = model_load("resources/Untitled.glb");
     game->ship = model_load("resources/ship.glb");
+    game->basic_cube = model_load("resources/basic_cube.glb");
     game->props[0] =
         prop_make(&game->crate, 0.f, -5.f, 0.0f, 0.f, 1.f, &game->world);
     game->props[1] =
         prop_make(&game->monkey, 4.f, -9.f, 1.f, 0.7f, 1.f, &game->world);
     game->props[2] =
         prop_make(&game->ship, -5.f, 5.f, 2.f, 0.4f, 1.f, &game->world);
-    game->prop_count = 3;
+    game->props[3] =
+        prop_make(&game->basic_cube, 0.f, 0.f, 5.f, 0.f, 1.f, &game->world);
+    game->prop_count = 4;
     game->have_mouse = false;
 
     debug_ui_init(game->window);
@@ -140,6 +144,7 @@ void game_destroy(Game *game) {
     model_destroy(&game->crate);
     model_destroy(&game->monkey);
     model_destroy(&game->ship);
+    model_destroy(&game->basic_cube);
     renderer_destroy(&game->params);
     world_destroy(&game->world);
     glfwDestroyWindow(game->window);

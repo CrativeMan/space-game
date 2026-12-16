@@ -160,6 +160,7 @@ static void section_renderer(Game *g) {
     Renderer *r = &g->params;
     igCheckbox("PS2 look (F1)", &r->ps2_mode);
     igCheckbox("wireframe", &r->wireframe);
+    igCheckbox("colliders", &r->draw_colliders);
 
     if (table_begin("rend")) {
         row_text("render target", "%d x %d", r->target.width, r->target.height);

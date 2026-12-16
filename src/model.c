@@ -3,10 +3,13 @@
 #include <cglm/mat3.h>
 #include <cglm/mat4.h>
 #include <cglm/types.h>
+#include <cglm/vec3-ext.h>
 #include <cglm/vec3.h>
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
@@ -103,7 +106,7 @@ static int add_primitive(Model *model, const cgltf_primitive *prim, mat4 world,
         glm_mat4_mulv3(world, p, 1.f, out->pos);
 
         if (nrm) {
-            cgltf_accessor_read_float(nrm, index, raw, 16);
+            cgltf_accessor_read_float(nrm, index, raw,  16);
             vec3 n = {raw[0], raw[1], raw[2]};
             glm_mat3_mulv(normal_matrix, n, n);
             glm_vec3_normalize_to(n, out->normal);
@@ -120,6 +123,9 @@ static int add_primitive(Model *model, const cgltf_primitive *prim, mat4 world,
         }
         for (int k = 0; k < 3; k++)
             out->color[k] = c[k] * tint[k];
+
+        glm_vec3_minv(model->bounds.min, out->pos, model->bounds.min);
+        glm_vec3_maxv(model->bounds.max, out->pos, model->bounds.max);
     }
 
     if (!nrm) {
@@ -142,6 +148,8 @@ static int add_primitive(Model *model, const cgltf_primitive *prim, mat4 world,
 
 Model model_load(const char *path) {
     Model model = {0};
+    glm_vec3_broadcast(FLT_MAX, model.bounds.min);
+    glm_vec3_broadcast(-FLT_MAX, model.bounds.max);
 
     cgltf_options options = {0};
     cgltf_data *data = NULL;
@@ -207,7 +215,7 @@ Model model_load(const char *path) {
 
     free(by_image);
     cgltf_free(data);
-    printf("model: %s, %d parts\n", path, model.part_count);
+    printf("model: %s, %d parts, min: %f %f %f, max: %f %f %f\n", path, model.part_count, model.bounds.min[0], model.bounds.min[1], model.bounds.min[2], model.bounds.max[0], model.bounds.max[1], model.bounds.max[2]);
     return model;
 }
 

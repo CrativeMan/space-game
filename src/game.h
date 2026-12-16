@@ -13,7 +13,7 @@ typedef struct {
     Renderer params;
     World world;
     Player player;
-    Model crate, monkey, ship;
+    Model crate, monkey, ship, basic_cube;
     Prop props[MAX_PROPS];
     int prop_count;
     double mouse_x, mouse_y;

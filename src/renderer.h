@@ -25,11 +25,13 @@ typedef struct {
 typedef struct {
     RenderTarget target;
     int view_x, view_y, view_w, view_h;
-    bool ps2_mode, wireframe;
+    bool ps2_mode, wireframe, draw_colliders;
     GLuint world_shader, screen_shader;
     GLint u_view_proj, u_camera, u_fog, u_dither, u_model;
     GLuint empty_vao;
     Camera camera;
+    Mesh box_mesh;
+    GLuint red;
 } Renderer;
 
 RenderTarget target_create(int width, int height);

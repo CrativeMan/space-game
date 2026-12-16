@@ -1,6 +1,7 @@
 #ifndef MODEL_H
 #define MODEL_H
 
+#include "collision.h"
 #include "gfx.h"
 
 typedef struct {
@@ -13,6 +14,7 @@ typedef struct {
     int part_count;
     GLuint *textures;
     int texture_count;
+    Box bounds;
 } Model;
 
 Model model_load(const char *path);

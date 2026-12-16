@@ -1,4 +1,8 @@
 #include "renderer.h"
+#include "gfx.h"
+#include <cglm/affine-pre.h>
+#include <cglm/mat4.h>
+#include <cglm/vec3.h>
 #include <epoxy/gl_generated.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +10,63 @@
 const float FOG[3] = {21 / 31.0f, 15 / 31.0f, 10 / 31.0f};
 
 // Private
+static Vertex cube_vertex(int corner) {
+    Vertex v = {0};
+    v.pos[0] = (corner & 1) ? 0.5f : -0.5f;
+    v.pos[1] = (corner & 2) ? 0.5f : -0.5f;
+    v.pos[2] = (corner & 4) ? 0.5f : -0.5f;
+    v.normal[1] = 1.f;
+    v.color[0] = 1.f;
+    v.color[1] = 1.f;
+    v.color[2] = 1.f;
+    return v;
+}
+
+static Mesh box_mesh_create(void) {
+    static const int faces[6][4] = {
+        {1, 3, 7, 5}, {0, 2, 6, 4}, {2, 3, 7, 6},
+        {0, 1, 5, 4}, {4, 5, 7, 6}, {0, 1, 3, 2},
+    };
+    static const int tri[6] = {0, 1, 2, 0, 2, 3};
+
+    Vertex v[36];
+    int n = 0;
+    for (int f = 0; f < 6; f++)
+        for (int t = 0; t < 6; t++)
+            v[n++] = cube_vertex(faces[f][tri[t]]);
+    return mesh_create(v, 36);
+}
+
+static void draw_collider_cages(const Renderer *params, const Prop *props,
+                                int prop_count) {
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, params->red);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+
+    for (int i = 0; i < prop_count; i++) {
+        Model *m = props[i].model;
+        if (m->part_count == 0)
+            continue;
+
+        vec3 center, size;
+        glm_vec3_center(m->bounds.min, m->bounds.max, center);
+        glm_vec3_sub(m->bounds.max, m->bounds.min, size);
+
+        mat4 mat;
+        glm_mat4_copy((vec4 *)props[i].transform, mat);
+        glm_translate(mat, center);
+        glm_scale(mat, size);
+
+        glUniformMatrix4fv(params->u_model, 1, GL_FALSE, (const float *)mat);
+        mesh_draw(&params->box_mesh);
+    }
+
+    glPolygonMode(GL_FRONT_AND_BACK, params->wireframe ? GL_LINE : GL_FILL);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+}
 static void render_world_pass(const World *world, Renderer *params,
                               const Prop *props, int prop_count) {
     mat4 identity = GLM_MAT4_IDENTITY_INIT;
@@ -46,6 +107,9 @@ static void render_world_pass(const World *world, Renderer *params,
                            (const float *)props[i].transform);
         model_draw(props[i].model);
     }
+
+    if (params->draw_colliders)
+        draw_collider_cages(params, props, prop_count);
 }
 
 static void render_screen_pass(Renderer *params) {
@@ -61,7 +125,6 @@ static void render_screen_pass(Renderer *params) {
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
 }
-
 
 // Public
 RenderTarget target_create(int width, int height) {
@@ -119,6 +182,10 @@ Renderer renderer_init(void) {
 
     glGenVertexArrays(1, &params.empty_vao);
 
+    params.box_mesh = box_mesh_create();
+    unsigned char red[3] = {255, 0, 0};
+    params.red = texture_create_rgb(1, 1, red);
+
     return params;
 }
 
@@ -127,10 +194,12 @@ void renderer_destroy(Renderer *params) {
     glDeleteProgram(params->world_shader);
     glDeleteProgram(params->screen_shader);
     glDeleteVertexArrays(1, &params->empty_vao);
+    mesh_destroy(&params->box_mesh);
+    glDeleteTextures(1, &params->red);
 }
 
-void render(const World *world, Renderer *params,
-            const Prop *props, int prop_count) {
+void render(const World *world, Renderer *params, const Prop *props,
+            int prop_count) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
